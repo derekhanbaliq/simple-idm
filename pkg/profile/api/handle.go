@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jinzhu/copier"
+	"github.com/nyaruka/phonenumbers"
 	"github.com/tendant/simple-idm/pkg/client"
 	"github.com/tendant/simple-idm/pkg/common"
 	"github.com/tendant/simple-idm/pkg/device"
@@ -1332,28 +1333,37 @@ func (h Handle) UpdatePhone(w http.ResponseWriter, r *http.Request) *Response {
 		}
 	}
 
-	// FIXME: Add basic phone number format validation here
-	// The more comprehensive validation should be in the service layer
-	// Consider using github.com/nyaruka/phonenumbers for validation
-	// Example implementation:
-	// parsedNumber, err := phonenumbers.Parse(data.Phone, "")
-	// if err != nil || !phonenumbers.IsValidNumber(parsedNumber) {
-	//     return &Response{
-	//         Code: http.StatusBadRequest,
-	//         body: map[string]string{
-	//             "code":    "invalid_phone",
-	//             "message": "Invalid phone number format",
-	//         },
-	//     }
-	// }
-
-	// Validate phone number
+	// Validate phone number is provided
 	if data.Phone == "" {
 		return &Response{
 			Code: http.StatusBadRequest,
 			body: map[string]string{
 				"code":    "invalid_request",
 				"message": "Phone number is required",
+			},
+		}
+	}
+
+	// Validate phone number format using phonenumbers library
+	// Phone numbers should be in E.164 format (e.g., +14155552671) or include country code
+	parsedNumber, err := phonenumbers.Parse(data.Phone, "")
+	if err != nil {
+		slog.Warn("Failed to parse phone number", "phone", data.Phone, "err", err)
+		return &Response{
+			Code: http.StatusBadRequest,
+			body: map[string]string{
+				"code":    "invalid_phone",
+				"message": "Invalid phone number format. Please use international format (e.g., +1234567890)",
+			},
+		}
+	}
+	if !phonenumbers.IsValidNumber(parsedNumber) {
+		slog.Warn("Invalid phone number", "phone", data.Phone)
+		return &Response{
+			Code: http.StatusBadRequest,
+			body: map[string]string{
+				"code":    "invalid_phone",
+				"message": "Invalid phone number",
 			},
 		}
 	}
